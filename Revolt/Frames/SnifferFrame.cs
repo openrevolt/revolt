@@ -357,11 +357,11 @@ public class SnifferFrame : Tui.Frame {
             Ansi.SetFgColor(0, 208, 255);
             vendorString = "Ethernet multicast";
         }
-        else if (mac.IsPVv4Multicast()) {
+        else if (mac.IsIPv4Multicast()) {
             Ansi.SetFgColor(MULTICAST_COLOR);
             vendorString = "IPv4 multicast";
         }
-        else if (mac.IsPVv6Multicast()) {
+        else if (mac.IsIPv6Multicast()) {
             Ansi.SetFgColor(MULTICAST_COLOR);
             vendorString = "IPv6 multicast";
         }

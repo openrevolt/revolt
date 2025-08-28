@@ -13,7 +13,7 @@ public sealed class MainMenu : Tui.Frame {
         //"Relay server",
         "Packet sniffer",
         null,
-        "Configuration",
+        //"Configuration",
         "Quit"
     ];
 

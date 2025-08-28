@@ -3,11 +3,12 @@
 namespace Revolt.Sniff;
 
 public sealed partial class Sniffer {
-    private static readonly char[]  macLookup = "0123456789ABCDEF".ToCharArray();
+    private static readonly char[] macLookup = "0123456789ABCDEF".ToCharArray();
 
     [StructLayout(LayoutKind.Explicit)]
     public readonly struct Mac(byte[] buffer, int offset) {
         [FieldOffset(0)] public readonly ulong value;
+
         [FieldOffset(5)] public readonly byte a = buffer[offset];
         [FieldOffset(4)] public readonly byte b = buffer[offset + 1];
         [FieldOffset(3)] public readonly byte c = buffer[offset + 2];
@@ -49,10 +50,10 @@ public sealed partial class Sniffer {
         public bool IsEthernetMulticast() =>
             (value & 0xffffff000000) == 0x01_80_c2_00_00_00;
 
-        public bool IsPVv4Multicast() =>
+        public bool IsIPv4Multicast() =>
             (value & 0xffffff000000) == 0x01_00_5e_00_00_00;
 
-        public bool IsPVv6Multicast() =>
+        public bool IsIPv6Multicast() =>
             (value & 0xffff00000000) == 0x33_33_00_00_00_00;
 
 
