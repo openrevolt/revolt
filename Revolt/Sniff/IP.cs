@@ -1,4 +1,5 @@
-﻿using System.Runtime.InteropServices;
+﻿using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 
 namespace Revolt.Sniff;
 
@@ -19,16 +20,12 @@ public sealed partial class Sniffer {
 
         public IP(ReadOnlySpan<byte> bytes) {
             if (bytes.Length == 4) {
-                ipv4 = (uint)((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]);
+                ipv4 = BinaryPrimitives.ReadUInt32BigEndian(bytes);
                 isIPv6 = false;
             }
             else if (bytes.Length == 16) {
-                ulong high = (ulong)bytes[0] << 56 | (ulong)bytes[1] << 48 | (ulong)bytes[2] << 40 | (ulong)bytes[3] << 32 |
-                     (ulong)bytes[4] << 24 | (ulong)bytes[5] << 16 | (ulong)bytes[6] << 8  | (ulong)bytes[7];
-
-                ulong low  = (ulong)bytes[8] << 56  | (ulong)bytes[9] << 48  | (ulong)bytes[10] << 40 | (ulong)bytes[11] << 32 |
-                     (ulong)bytes[12] << 24 | (ulong)bytes[13] << 16 | (ulong)bytes[14] << 8  | (ulong)bytes[15];
-
+                ulong high = BinaryPrimitives.ReadUInt64BigEndian(bytes);
+                ulong low = BinaryPrimitives.ReadUInt64BigEndian(bytes[8..]);
                 ipv6 = new UInt128(high, low);
                 isIPv6 = true;
             }
@@ -143,10 +140,8 @@ public sealed partial class Sniffer {
             return ipv4 == 0;
         }
 
-        public bool IsBroadcast() {
-            if (isIPv6) return false;
-            return ipv4 == 0xffffffff;
-        }
+        public bool IsBroadcast() =>
+            !isIPv6 && ipv4 == 0xffffffff;
 
         public bool IsMulticast() {
             if (isIPv6) {
@@ -156,42 +151,31 @@ public sealed partial class Sniffer {
         }
 
         public bool IsLoopback() {
-            if (isIPv6) return ipv6 == 1 || IsIPv4MappedIPv6() && (ipv4 & 0xff000000) == 0x7f000000;
+            if (isIPv6) {
+                return ipv6 == 1 || IsIPv4MappedIPv6() && (lower & 0xff000000) == 0x7f000000;
+            }
             return (ipv4 & 0xff000000) == 0x7f000000;
         }
 
-        public bool IsApipa() {
-            if (isIPv6) return false;
-            return (ipv4 & 0xffff0000) == 0xa9fe0000;
-        }
+        public bool IsApipa() =>
+            !isIPv6 && (ipv4 & 0xffff0000) == 0xa9fe0000;
 
-        public bool IsIPv6LinkLocal() {
-            if (!isIPv6) return false;
-            return (upper & 0xffff000000000000) == 0xfe80000000000000;
-        }
+        public bool IsIPv6LinkLocal() =>
+            isIPv6 && (upper & 0xffff000000000000) == 0xfe80000000000000;
 
-        public bool IsIPv6Teredo() {
-            if (!isIPv6) return false;
-            return (upper & 0xffffffff00000000) == (0x2001000000000000UL);
-        }
+        public bool IsIPv6Teredo() =>
+            isIPv6 && (upper & 0xffffffff00000000) == 0x2001000000000000UL;
 
-        public bool IsIPv6UniqueLocal() {
-            if (!isIPv6) return false;
-            return (upper & 0xfe00000000000000) == 0xfc00000000000000;
-        }
+        public bool IsIPv6UniqueLocal() =>
+            isIPv6 && (upper & 0xfe00000000000000) == 0xfc00000000000000;
 
-        public bool IsIPv6SiteLocal() {
-            if (!isIPv6) return false;
-            return (upper & 0xffc0000000000000) == 0xfec0000000000000;
-        }
+        public bool IsIPv6SiteLocal() =>
+            isIPv6 && (upper & 0xffc0000000000000) == 0xfec0000000000000;
 
-        public bool IsIPv4MappedIPv6() {
-            return upper == 0x0000000000000000FFFF000000000000;
-        }
+        public bool IsIPv4MappedIPv6() =>
+            isIPv6 && upper == 0 && (lower >> 32) == 0x000000000000ffff;
+        public bool IsIPv4Private() =>
+            !isIPv6 && (ipv4 & 0xff000000) == 0x0a000000 || (ipv4 & 0xfff00000) == 0xac100000 || (ipv4 & 0xffff0000) == 0xc0a80000;
 
-        public bool IsIPv4Private() {
-            if (isIPv6) return false;
-            return (ipv4 & 0xff000000) == 0x0a000000 || (ipv4 & 0xfff00000) == 0xac100000 || (ipv4 & 0xffff0000) == 0xc0a80000;
-        }
     }
 }

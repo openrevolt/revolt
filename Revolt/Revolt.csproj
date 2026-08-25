@@ -11,8 +11,8 @@
     <ApplicationIcon>revolt.ico</ApplicationIcon>
 
     <OutputType>Exe</OutputType>
-    <LangVersion>13</LangVersion>
-    <TargetFramework>net9.0</TargetFramework>
+    <LangVersion>14</LangVersion>
+    <TargetFramework>net10.0</TargetFramework>
 
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>disable</Nullable>
