@@ -17,9 +17,9 @@ public sealed partial class Sniffer {
         public readonly byte   transportProtocol = transportProtocol;
     }
 
-    public readonly struct Segment(long timestamp, FourTuple fourTuple, uint sequenceNo, uint acknowledgmentNo, ushort flags, uint window, uint payloadSize) {
+    public readonly struct Segment(long timestamp, Quadruple quadruple, uint sequenceNo, uint acknowledgmentNo, ushort flags, uint window, uint payloadSize) {
         public readonly long      timestamp        = timestamp;
-        public readonly FourTuple fourTuple        = fourTuple;
+        public readonly Quadruple quadruple        = quadruple;
         public readonly uint      sequenceNo       = sequenceNo;
         public readonly uint      acknowledgmentNo = acknowledgmentNo;
         public readonly ushort    flags            = flags;

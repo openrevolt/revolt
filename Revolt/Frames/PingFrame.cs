@@ -585,10 +585,6 @@ file sealed class ClearDialog : Tui.DialogBox {
             elements[i].Draw(false);
         }
 
-        if (focusedElement == clearSelectBox) {
-            clearSelectBox.Focus();
-        }
-
         Ansi.Push();
     }
 

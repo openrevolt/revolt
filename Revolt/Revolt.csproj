@@ -3,6 +3,7 @@
   <PropertyGroup>
     <Product>Revolt</Product>
     <AssemblyName>revolt</AssemblyName>
+    <AssemblyName Condition="'$(PublishAssemblyName)' != ''">$(PublishAssemblyName)</AssemblyName>
     <Company>veniware</Company>
     <PublisherName>veniware</PublisherName>
     <Authors>andreas venizelou</Authors>
@@ -11,20 +12,20 @@
     <ApplicationIcon>revolt.ico</ApplicationIcon>
 
     <OutputType>Exe</OutputType>
-    <LangVersion>14</LangVersion>
-    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>15</LangVersion>
+    <TargetFramework>net11.0</TargetFramework>
 
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 
-    <NoWarn>IDE0090, IDE0305</NoWarn>
+    <NoWarn>IDE0028, IDE0037, IDE0090, IDE0300, IDE0301, IDE0302, IDE0305</NoWarn>
     <WarningLevel>9999</WarningLevel>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
 
     <verYear>$([System.DateTime]::UtcNow.ToString(yyyy))</verYear>
     <verDoty>$([System.DateTime]::UtcNow.DayOfYear)</verDoty>
-    <VersionPrefix>0.1.$(verYear).$(verDoty)</VersionPrefix>
+    <VersionPrefix>0.2.$(verYear).$(verDoty)</VersionPrefix>
     <AssemblyVersion>$(VersionPrefix)</AssemblyVersion>
     <Version>$(VersionPrefix)</Version>
 
@@ -46,21 +47,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="SharpPcap" Version="6.3.0" />
+    <PackageReference Include="SharpPcap" Version="6.3.1" />
     <TrimmerRootAssembly Include="SharpPcap" />
-  </ItemGroup>
-
-  <ItemGroup Condition="'$(Configuration)' == 'RELEASE'">
-    <Compile Update="Properties\Resources.Designer.cs">
-      <DesignTime>True</DesignTime>
-      <AutoGen>True</AutoGen>
-      <DependentUpon>Resources.resx</DependentUpon>
-    </Compile>
-
-    <EmbeddedResource Update="Properties\Resources.resx">
-      <Generator>ResXFileCodeGenerator</Generator>
-      <LastGenOutput>Resources.Designer.cs</LastGenOutput>
-    </EmbeddedResource>
+    <EmbeddedResource Include="Properties\Resources\Packet.dll" LogicalName="Revolt.Pcap.Packet.dll" />
+    <EmbeddedResource Include="Properties\Resources\wpcap.dll" LogicalName="Revolt.Pcap.wpcap.dll" />
   </ItemGroup>
 
 </Project>

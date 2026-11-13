@@ -28,11 +28,12 @@ public sealed class HelpDialog : DialogBox {
 
         string blank = new String(' ', width);
 
+        Ansi.HideCursor();
         Ansi.SetFgColor(Glyphs.DARKGRAY_COLOR);
         Ansi.SetBgColor(Glyphs.DIALOG_COLOR);
 
-        for (int i = 0; i <= height; i++) {
-            Ansi.SetCursorPosition(left, top + i);
+        for (int i = 0; i < height; i++) {
+            Ansi.SetCursorPosition(left + 1, top + i + 1);
             Ansi.Write(blank);
         }
 
@@ -70,10 +71,10 @@ public sealed class ShortcutListBox(Frame parentFrame, string[][] shortcuts) : E
 
         Ansi.SetFgColor(Glyphs.DARK_COLOR);
 
-        for (int i = 0; i < shortcuts.Length; i++ ) {
+        for (int i = 0; i < Math.Min(shortcuts.Length, height - 1); i++) {
             Ansi.SetBgColor(i % 2 == 0 ? new Ansi.Color(144, 144, 144) : Glyphs.DIALOG_COLOR);
 
-            Frame.WriteLabel(shortcuts[i][0], left + 2, top + 1 + i, 8);
+            Frame.WriteLabel(shortcuts[i][0], left + 2, top + 1 + i, Math.Min(6, width - 2));
             Frame.WriteLabel(shortcuts[i][1], left + 8, top + 1 + i, width - 12);
         }
 

@@ -1,4 +1,5 @@
-﻿using System.Net.Sockets;
+using System.Buffers.Binary;
+using System.Net.Sockets;
 using System.Net;
 using System.Net.Security;
 using System.Text;
@@ -17,7 +18,7 @@ public static class Dns {
         QUIC  = 5,
     }
 
-    public enum RecordType : byte {
+    public enum RecordType : ushort {
         A     = 1,
         NS    = 2,
         CNAME = 5,
@@ -176,17 +177,15 @@ public static class Dns {
             byte[] message = new byte[lengthBytes.Length + query.Length];
             Buffer.BlockCopy(lengthBytes, 0, message, 0, lengthBytes.Length);
             Buffer.BlockCopy(query, 0, message, lengthBytes.Length, query.Length);
-            socket.Send(message);
+            using NetworkStream stream = new NetworkStream(socket);
+            stream.Write(message);
 
             byte[] responseLengthBytes = new byte[2];
-            socket.Receive(responseLengthBytes, 2, SocketFlags.None);
-            if (BitConverter.IsLittleEndian) Array.Reverse(responseLengthBytes);
+            stream.ReadExactly(responseLengthBytes);
 
-            short responseLength = BitConverter.ToInt16(responseLengthBytes, 0);
+            ushort responseLength = BinaryPrimitives.ReadUInt16BigEndian(responseLengthBytes);
             byte[] response = new byte[responseLength];
-            socket.Receive(response, responseLength, SocketFlags.None);
-
-            socket.Close();
+            stream.ReadExactly(response);
 
             return response;
         }
@@ -227,9 +226,7 @@ public static class Dns {
 
             byte[] responseLengthBytes = new byte[2];
             secureStream.ReadExactly(responseLengthBytes, 0, 2);
-            if (BitConverter.IsLittleEndian) Array.Reverse(responseLengthBytes);
-
-            short responseLength = BitConverter.ToInt16(responseLengthBytes, 0);
+            ushort responseLength = BinaryPrimitives.ReadUInt16BigEndian(responseLengthBytes);
             byte[] response = new byte[responseLength];
             secureStream.ReadExactly(response, 0, responseLength);
 
@@ -353,114 +350,41 @@ public static class Dns {
     }
 
     private static Answer[] ParseAnswers(byte[] response, out ushort answerCount, out ushort authorityCount, out ushort additionalCount) {
-        if (response.Length < 12) {
-            answerCount = 0;
-            authorityCount = 0;
-            additionalCount = 0;
-            return [new Answer { error = 254 }];
-        }
+        answerCount = authorityCount = additionalCount = 0;
+        if (response.Length < 12) return [new Answer { error = 254 }];
 
-        //ushort transactionId = BitConverter.ToUInt16(response, 0);
-        //ushort query = (ushort)((response[2] << 8) | response[3]);
-        ushort questionCount = (ushort)((response[4] << 8) | response[5]);
+        int questions = (response[4] << 8) | response[5];
         answerCount = (ushort)((response[6] << 8) | response[7]);
         authorityCount = (ushort)((response[8] << 8) | response[9]);
         additionalCount = (ushort)((response[10] << 8) | response[11]);
 
-        //bool isResponse = (response[2] & 0b10000000) == 0b10000000;
+        byte error = (byte)(response[3] & 0x0f);
+        if (error != 0) return [new Answer { error = error }];
 
-        byte error = (byte)(response[3] & 0b00001111);
-        if (error > 0) {
-            return [new Answer { error = error }];
+        int cursor = 12;
+        int totalRecords = answerCount + authorityCount + additionalCount;
+        if (!DnsWireReader.TrySkipQuestions(response, questions, ref cursor)
+            || totalRecords > (response.Length - cursor) / 11) {
+            return [new Answer { error = 254 }];
         }
 
-        int index = 12;
-
-        for (int i = 0; i < questionCount; i++) { //skip questions
-            while (index < response.Length) {
-                byte len = response[index++];
-                if (len == 0) break;
-                index += len;
+        Answer[] result = new Answer[totalRecords];
+        for (int i = 0; i < result.Length; i++) {
+            if (!DnsWireReader.TryReadRecord(response, ref cursor, out DnsWireReader.Record record)
+                || !DnsWireReader.TryFormatData(response, record, out string text)) {
+                return [new Answer { error = 254 }];
             }
-            index += 4; //skip type and class
+
+            result[i] = new Answer {
+                type = record.Type,
+                ttl = record.Ttl,
+                length = (ushort)(record.DataEnd - record.DataStart),
+                name = response[record.DataStart..record.DataEnd],
+                answerString = text,
+                isAuthoritative = i >= answerCount && i < answerCount + authorityCount,
+                isAdditional = i >= answerCount + authorityCount
+            };
         }
-
-        Answer[] result = new Answer[answerCount + authorityCount + additionalCount];
-
-        if (result.Length == 0) {
-            return result;
-        }
-
-        int count = 0;
-        while (index < response.Length) {
-            Answer ans = new Answer();
-
-            index += 2; //skip name
-
-            ans.type = (RecordType)((response[index] << 8) | response[index + 1]);
-            index += 2;
-
-            index += 2; //skip class
-
-            ans.ttl = (response[index] << 24) | (response[index + 1] << 16) | (response[index + 2] << 8) | response[index + 3];
-            index += 4;
-
-            ans.length = (ushort)((response[index] << 8) | response[index + 1]);
-            index += 2;
-
-            if (ans.type == RecordType.MX) {
-                ans.length -= 2;
-                index += 2; //skip preference
-            }
-
-            if (ans.length > response.Length - index) {
-                ans.error = 254;
-                break;
-            }
-            ans.name = new byte[ans.length];
-            Array.Copy(response, index, ans.name, 0, ans.length);
-            index += ans.length;
-
-            switch (ans.type) {
-            case RecordType.A:
-                ans.answerString = String.Join(".", ans.name);
-                break;
-
-            case RecordType.NS:
-            case RecordType.CNAME:
-            case RecordType.SOA:
-            case RecordType.PTR:
-            case RecordType.MX:
-            case RecordType.TXT:
-                ans.answerString = ExtractLabel(ans.name, 0, response, out _);
-                break;
-
-            case RecordType.AAAA:
-                if (ans.name.Length != 16) break;
-                StringBuilder ipv6Builder = new StringBuilder();
-                for (int j = 0; j < 16; j += 2) {
-                    if (j > 0) ipv6Builder.Append(':');
-                    ushort word = (ushort)((ans.name[j] << 8) | ans.name[j + 1]);
-                    ipv6Builder.Append(word.ToString("x4"));
-                }
-                ans.answerString = ipv6Builder.ToString();
-                break;
-
-            case RecordType.SRV:
-                ans.answerString = String.Join(".", ans.name);
-                break;
-            }
-
-            if (count > answerCount + authorityCount) {
-                ans.isAdditional = true;
-            }
-            else if (count > answerCount) {
-                ans.isAuthoritative = true;
-            }
-
-            result[count++] = ans;
-        }
-
         return result;
     }
 
@@ -499,53 +423,6 @@ public static class Dns {
             // Return an error Answer if parsing fails
             return [new Answer { error = 255 }];
         }
-    }
-
-    private static string ExtractLabel(byte[] labels, int offset, byte[] response, out bool isNullTerminated) {
-        if (labels.Length - offset < 2) {
-            isNullTerminated = false;
-            return String.Empty;
-        }
-
-        StringBuilder builder = new StringBuilder();
-
-        int index = offset;
-        while (index < labels.Length) {
-            if (index > 0 && (labels[index] & 0xC0) != 0xc0) builder.Append('.');
-
-            switch (labels[index]) {
-            case 0x00: //null terminated
-                string domainName = builder.ToString();
-                if (domainName[^1] == '.') domainName = domainName[..^1];
-                isNullTerminated = true;
-                return domainName;
-
-            case 0xc0: //pointer
-                builder.Append(ExtractLabel(response, labels[index + 1], response, out bool nt));
-                if (nt) {
-                    isNullTerminated = true;
-                    return builder.ToString();
-                }
-                index++;
-                break;
-
-            default:
-                int labelLength = labels[index];
-                for (int i = index + 1; i < index + labels[index] + 1; i++) {
-                    if (i >= labels.Length) break;
-                    if (labels[i] == 0) break;
-                    builder.Append(Convert.ToChar(labels[i]));
-                }
-                index += labelLength;
-
-                break;
-            }
-
-            index++;
-        }
-
-        isNullTerminated = false;
-        return builder.ToString();
     }
 
 }

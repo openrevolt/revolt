@@ -114,13 +114,15 @@ public sealed class NetMapperFrame : Tui.Frame {
     }
 
     private void DrawMap(int width, int height) {
+        if (width <= 4 || height <= 2) return;
+
         uint gate  = networkRange.Item1.ToUInt32();
         uint mask  = networkRange.Item2.ToUInt32();
         uint start = gate & mask;
         uint end   = gate | ~mask;
         uint span  = end - start;
 
-        uint actualWidth  = Math.Max((uint)width - 4, 1);
+        uint actualWidth  = (uint)(width - 4);
         uint hostPerDot   = Math.Max(span / actualWidth / 8, 1);
         uint hostPerGlyph = hostPerDot * 8;
 
@@ -165,18 +167,21 @@ public sealed class NetMapperFrame : Tui.Frame {
         int total = list.items.Count;
         string totalString = $" {total} ";
         int statusLength = totalString.Length;
+        if (statusLength > Renderer.LastWidth) return;
 
-        if (statusLength != lastStatusLength) {
-            Ansi.SetCursorPosition(Renderer.LastWidth - lastStatusLength, Math.Max(Renderer.LastHeight, 0));
+        int gap = Math.Min(lastStatusLength, Renderer.LastWidth) - statusLength;
+        if (gap > 0) {
+            Ansi.SetCursorPosition(Renderer.LastWidth - statusLength - gap + 1, Renderer.LastHeight);
             Ansi.SetBgColor(Glyphs.TOOLBAR_COLOR);
-            Ansi.Write(new String(' ', lastStatusLength));
-
-            Ansi.SetCursorPosition(Renderer.LastWidth - totalString.Length + 1, Math.Max(Renderer.LastHeight, 0));
-            Ansi.SetFgColor(Glyphs.DARKGRAY_COLOR);
-            Ansi.SetBgColor(Glyphs.LIGHT_COLOR);
-            Ansi.Write(totalString);
-            Ansi.SetBgColor(Glyphs.DARK_COLOR);
+            Ansi.Write(new string(' ', gap));
         }
+
+        Ansi.SetCursorPosition(Renderer.LastWidth - statusLength + 1, Renderer.LastHeight);
+        Ansi.SetFgColor(Glyphs.DARKGRAY_COLOR);
+        Ansi.SetBgColor(Glyphs.LIGHT_COLOR);
+        Ansi.Write(totalString);
+        Ansi.SetBgColor(Glyphs.DARK_COLOR);
+        lastStatusLength = statusLength;
     }
 
     private void DrawDiscoverItem(int index, int x, int y, int width) {
@@ -563,10 +568,6 @@ file sealed class OptionsDialog : Tui.DialogBox {
 
         for (int i = 0; i < elements?.Count; i++) {
             elements[i].Draw(false);
-        }
-
-        if (focusedElement == rangeSelectBox) {
-            rangeSelectBox.Focus();
         }
 
         Ansi.Push();

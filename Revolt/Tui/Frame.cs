@@ -1,5 +1,3 @@
-﻿using System.Text;
-
 namespace Revolt.Tui;
 
 public abstract class Frame {
@@ -18,26 +16,21 @@ public abstract class Frame {
         if (draw) {
             Renderer.Redraw();
         }
-
-        defaultElement?.Focus(true);
     }
 
     public virtual void Draw(int width, int height) {
         string blank = new string(' ', width);
 
-        int top = 0;
         Ansi.SetBgColor(Glyphs.DARK_COLOR);
-        for (int y = top; y <= height; y++) {
-            if (y > Console.WindowHeight) break;
-
-            Ansi.SetCursorPosition(0, y);
+        for (int y = 1; y <= height; y++) {
+            Ansi.SetCursorPosition(1, y);
             Ansi.Write(blank);
         }
 
-        if (elements is null) return;
-
-        for (int i = 0; i < elements?.Count; i++) {
-            elements[i].Draw(false);
+        if (elements is not null) {
+            for (int i = 0; i < elements.Count; i++) {
+                elements[i].Draw(false);
+            }
         }
 
         Ansi.Push();
@@ -86,33 +79,17 @@ public abstract class Frame {
     }
 
     public static void WriteLabel(string text, int x, int y, int width, bool alignCenter = false) {
-        if (text is null) return;
+        if (text is null || width <= 0 || x < 1 || x > Renderer.LastWidth || y < 1 || y > Renderer.LastHeight) return;
 
-        StringBuilder builder = new StringBuilder();
-        string[] words = text.Split(' ');
-        int xOffset = 0;
-
-        for (int i = 0; i < words.Length; i++) {
-            builder.Append(' ');
-            builder.Append(words[i]);
-            xOffset += words[i].Length + 1;
-            if (xOffset >= width) break;
-        }
+        width = Math.Min(width, Renderer.LastWidth - x + 1);
+        int length = Math.Min(text.Length, width);
+        int padding = alignCenter ? (width - length) / 2 : Math.Min(width - length, 1);
 
         Ansi.SetCursorPosition(x, y);
 
-        if (xOffset < width) {
-            if (alignCenter) {
-                string padding = new String(' ', (width - xOffset) / 2);
-                Ansi.Write(padding);
-                Ansi.Write(builder.ToString());
-                Ansi.Write(new String(' ', width - padding.Length - builder.Length));
-            }
-            else {
-                Ansi.Write(builder.ToString());
-                Ansi.Write(new String(' ', width - xOffset));
-            }
-        }
+        if (padding > 0) Ansi.Write(new string(' ', padding));
+        Ansi.Write(text[..length]);
+        if (width > length + padding) Ansi.Write(new string(' ', width - length - padding));
     }
 
     public abstract bool HandleKey(ConsoleKeyInfo key);

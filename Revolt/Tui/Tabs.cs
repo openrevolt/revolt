@@ -14,15 +14,26 @@ public sealed class Tabs(Frame parentFrame) : Element(parentFrame) {
     public Action DrawLabels;
 
     public override void Draw(bool push) {
-        (int left, int top, int width, int _) = GetBounding();
+        (int left, int top, int width, int height) = GetBounding();
+        if (width <= 0 || height < 3) return;
+
         int offset = 0;
 
         for (int i = 0; i < items.Length; i++) {
-            if (offset + items[i].key.Length + items[i].text.Length + 4 > width) break;
+            int length = items[i].text.Length + 3 + (String.IsNullOrEmpty(items[i].label) ? 0 : items[i].label.Length + 1);
+            if (offset + length > width) break;
 
-            offset += DrawItem(i, left + offset, top, isFocused && i == index);
-            if (left + offset >= width) break;
-            Ansi.Push(); //fixes tearing
+            DrawItem(i, left + offset, top, length - 1, isFocused && i == index);
+            offset += length;
+        }
+
+        if (offset < width) {
+            string blank = new string(' ', width - offset);
+            Ansi.SetBgColor(Glyphs.DARK_COLOR);
+            Ansi.SetCursorPosition(left + offset, top);
+            Ansi.Write(blank);
+            Ansi.SetCursorPosition(left + offset, top + 1);
+            Ansi.Write(blank);
         }
 
         Ansi.SetCursorPosition(left, top + 2);
@@ -38,19 +49,17 @@ public sealed class Tabs(Frame parentFrame) : Element(parentFrame) {
         }
     }
 
-    private int DrawItem(int i, int offset, int top, bool isFocused) {
+    private void DrawItem(int i, int offset, int top, int length, bool isFocused) {
         int keyIndex = items[i].text.IndexOf(items[i].key, StringComparison.OrdinalIgnoreCase);
 
         Ansi.Color backgroundColor = i == index ? Glyphs.PANE_COLOR : Glyphs.DARKGRAY_COLOR;
-
-        int length = items[i].text.Length + 2 + (String.IsNullOrEmpty(items[i].label) ? 0 : items[i].label.Length + 1);
 
         Ansi.SetCursorPosition(offset, top);
 
         Ansi.SetBgColor(Glyphs.DARK_COLOR);
         Ansi.Write(' ');
 
-        Ansi.SetFgColor(this.isFocused && i == index ? Glyphs.FOCUS_COLOR : backgroundColor);
+        Ansi.SetFgColor(isFocused ? Glyphs.FOCUS_COLOR : backgroundColor);
         Ansi.Write(new String(Glyphs.LOWER_1_8TH_BLOCK, length));
 
 
@@ -77,8 +86,6 @@ public sealed class Tabs(Frame parentFrame) : Element(parentFrame) {
             Ansi.SetFgColor(Glyphs.RED_COLOR);
             Ansi.Write($"{items[i].label} ");
         }
-
-        return length + 1;
     }
 
     public override void HandleKey(ConsoleKeyInfo key) {

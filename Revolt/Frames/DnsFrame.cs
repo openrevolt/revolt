@@ -143,6 +143,11 @@ public sealed class DnsFrame : Tui.Frame {
 
         Ansi.SetBgColor(backColor);
         Ansi.SetFgColor(foreColor);
+        if (questionWidth <= 9) {
+            WriteLabel(item.questionString, x, adjustedY, width);
+            return;
+        }
+
         Ansi.Write(new String(' ', Math.Max(6 - questionTypeString.Length, 0)));
 
         Ansi.SetFgColor(Glyphs.DARKGRAY_COLOR);
@@ -153,7 +158,7 @@ public sealed class DnsFrame : Tui.Frame {
         Ansi.SetBgColor(backColor);
         Ansi.Write(' ');
 
-        int adjustedQuestionWidth = Math.Max(questionWidth - 9, 0);
+        int adjustedQuestionWidth = questionWidth - 9;
         int adjustedAnswerWidth = Math.Max(answerWidth - 10, 1);
 
         Ansi.SetFgColor(foreColor);
@@ -185,7 +190,7 @@ public sealed class DnsFrame : Tui.Frame {
         if (item.answerType >= 0) {
             string ttlString = item.ttl.ToString();
             Ansi.Write($"{ttlString}s");
-            Ansi.Write(new String(' ', ttlWidth - ttlString.Length - 1));
+            Ansi.Write(new String(' ', Math.Max(0, ttlWidth - ttlString.Length - 1)));
         }
         else {
             Ansi.Write(new String(' ', 10));

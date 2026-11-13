@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Sockets;
 using System.Text;
 
@@ -171,212 +171,42 @@ public static class Mdns {
     }
 
     private static Answer[] ParseAnswers(byte[] response, IPAddress remoteEndPoint, out ushort answerCount, out ushort authorityCount, out ushort additionalCount, bool additionalString) {
-        if (response.Length < 12) {
-            answerCount = 0;
-            authorityCount = 0;
-            additionalCount = 0;
-            return [];
-        }
+        answerCount = authorityCount = additionalCount = 0;
+        if (response.Length < 12 || (response[3] & 0x0f) != 0) return [];
 
-        byte error = (byte)(response[3] & 0b00001111);
-        if (error > 0) {
-            answerCount = 0;
-            authorityCount = 0;
-            additionalCount = 0;
-            Answer[] answers = [];
-            return answers;
-        }
-
-        ushort questionCount = (ushort)((response[4] << 8) | response[5]);
+        int questions = (response[4] << 8) | response[5];
         answerCount = (ushort)((response[6] << 8) | response[7]);
         authorityCount = (ushort)((response[8] << 8) | response[9]);
         additionalCount = (ushort)((response[10] << 8) | response[11]);
 
-        int index = 12;
-
-        for (int i = 0; i < questionCount; i++) { //skip questions section
-            while (index < response.Length) {
-                byte len = response[index++];
-                if (len == 0) break;
-                index += len;
-            }
-            index += 4; //skip type, class amd null byte
+        int cursor = 12;
+        int totalRecords = answerCount + authorityCount + additionalCount;
+        if (!DnsWireReader.TrySkipQuestions(response, questions, ref cursor)
+            || totalRecords > (response.Length - cursor) / 11) {
+            return [];
         }
 
-        List<Answer> result = [];
-
-        int totalRecords;
-
-        if (additionalString) {
-            totalRecords = answerCount + authorityCount + additionalCount;
-        }
-        else {
-            totalRecords = answerCount;
-        }
-
+        int includedRecords = additionalString ? totalRecords : answerCount;
+        Answer[] result = new Answer[includedRecords];
         for (int i = 0; i < totalRecords; i++) {
-            if (index + 10 >= response.Length) break;
-
-            int nameStart = index;
-            int nameEnd   = index;
-
-            if ((response[index] & 0xC0) == 0xC0) { //pointer
-                nameEnd += 2;
-            }
-            else {
-                while (nameEnd < response.Length && response[nameEnd] != 0 && (response[nameEnd] & 0xC0) != 0xC0) {
-                    nameEnd++;
-                }
-
-                if (response[nameEnd] == 0) { //null termination
-                    nameEnd++;
-                }
-                else if ((response[nameEnd] & 0xC0) == 0xC0) { //pointer
-                    nameEnd += 2;
-                }
+            if (!DnsWireReader.TryReadRecord(response, ref cursor, out DnsWireReader.Record record)
+                || !DnsWireReader.TryFormatData(response, record, out string text)) {
+                return [];
             }
 
-            index = nameEnd;
-
-            Answer answer = new Answer {
-                questionString = ExtractName(response, nameStart),
+            if (i >= includedRecords) continue;
+            result[i] = new Answer {
+                questionString = record.Owner,
+                answerString = text ?? Convert.ToHexString(response.AsSpan(record.DataStart, record.DataEnd - record.DataStart)),
                 remote = remoteEndPoint,
-                type = (RecordType)((response[index] << 8) | response[index + 1])
+                type = record.Type,
+                ttl = record.Ttl,
+                length = (ushort)(record.DataEnd - record.DataStart),
+                isAuthoritative = i >= answerCount && i < answerCount + authorityCount,
+                isAdditional = i >= answerCount + authorityCount
             };
-            index += 2;
-
-            index += 2; //skip class
-
-            if (index + 4 > response.Length) {
-                answer.error = 254;
-                break;
-            }
-            answer.ttl = (response[index] << 24) | (response[index + 1] << 16) | (response[index + 2] << 8) | response[index + 3];
-            index += 4;
-
-            answer.length = (ushort)((response[index] << 8) | response[index + 1]);
-            index += 2;
-
-            switch (answer.type) {
-            case RecordType.A:
-                if (answer.length == 4 && index + 4 <= response.Length) {
-                    answer.answerString = $"{response[index]}.{response[index + 1]}.{response[index + 2]}.{response[index + 3]}";
-                }
-                break;
-
-            case RecordType.AAAA:
-                if (answer.length == 16 && index + 16 <= response.Length) {
-                    string answerString = string.Join(":", Enumerable.Range(0, 8).Select(j => ((response[index + 2 * j] << 8) | response[index + 2 * j + 1]).ToString("x4")));
-                    answer.answerString = answerString;
-                }
-                break;
-
-            case RecordType.TXT:
-                if (response.Length == 0) {
-                    answer.answerString = null;
-                    break;
-                }
-
-                if (index + answer.length < response.Length) {
-                    answer.answerString = Encoding.UTF8.GetString(response, index, answer.length);
-                }
-                break;
-
-            case RecordType.MX:
-                if (index + 2 <= response.Length) {
-                    //preference = (ushort)((response[index] << 8) | response[index + 1]);
-                    index += 2;
-                    answer.answerString = ExtractName(response, index);
-                }
-                break;
-
-            case RecordType.CNAME:
-            case RecordType.NS:
-            case RecordType.PTR:
-                answer.answerString = ExtractName(response, index);
-                break;
-
-            case RecordType.SRV:
-                if (index + 6 <= response.Length) {
-                    //priority = (ushort)((response[index] << 8) | response[index + 1]);
-                    //weight = (ushort)((response[index+2] << 8) | response[index + 3]);
-                    ushort port = (ushort)((response[index+4] << 8) | response[index + 5]);
-                    answer.answerString = ExtractName(response, index + 6) + ":" + port;
-                }
-                break;
-
-            case RecordType.NSEC:
-                answer.answerString = ExtractName(response, index);
-                break;
-
-            default:
-                if (answer.length > 0 && index + answer.length < response.Length) {
-                    answer.answerString = BitConverter.ToString(response, index, answer.length);
-                }
-                else {
-                    answer.answerString = null;
-                }
-                break;
-            }
-
-            index += answer.length;
-
-            if (i >= answerCount + authorityCount) {
-                answer.isAdditional = true;
-            }
-            else if (i >= answerCount) {
-                answer.isAuthoritative = true;
-            }
-
-            result.Add(answer);
         }
-
-        return result.ToArray();
-    }
-
-    private static string ExtractName(byte[] response, int startIndex) {
-        int index = startIndex;
-        int length = 0;
-
-        while (index < response.Length && response[index] != 0) {
-            if ((response[index] & 0xC0) == 0xC0) { //pointer
-                int pointer = ((response[index] & 0x3F) << 8) | response[index + 1];
-                length += ExtractName(response, pointer).Length;
-                break;
-            }
-            else {
-                int labelLength = response[index++];
-                length += labelLength + 1; // label + dot
-                index += labelLength;
-            }
-        }
-
-        Span<char> name = stackalloc char[length];
-        index = startIndex;
-        int nameIndex = 0;
-
-        while (index < response.Length && response[index] != 0) {
-            if ((response[index] & 0xC0) == 0xC0) { //pointer
-                int pointer = ((response[index] & 0x3F) << 8) | response[index + 1];
-                string pointerName = ExtractName(response, pointer);
-                pointerName.AsSpan().CopyTo(name[nameIndex..]);
-                nameIndex += pointerName.Length;
-                break;
-            }
-            else {
-                int labelLength = response[index++];
-                for (int i = 0; i < labelLength && index < response.Length; i++) {
-                    name[nameIndex++] = (char)response[index++];
-                }
-                name[nameIndex++] = '.';
-            }
-        }
-
-        if (nameIndex > 0 && name[nameIndex - 1] == '.') {
-            nameIndex--;
-        }
-
-        return new string(name[..nameIndex]);
+        return result;
     }
 
     private static byte[] Serialize(byte[] request, List<byte[]> data, List<Answer> answers) {

@@ -16,22 +16,23 @@ public sealed class Toolbar(Frame parentFrame) : Element(parentFrame) {
     public Action drawStatus;
 
     public override void Draw(bool push) {
-        (int left, _, int width, int height) = GetBounding();
+        (int left, int top, int width, int height) = GetBounding();
+        if (width <= 0 || height <= 0) return;
+
+        int y = top + height - 1;
         int offset = 0;
 
-        for (int i = 0; i < items.Length; i++) {
+        int count = items?.Length ?? 0;
+        for (int i = 0; i < count; i++) {
             if (offset + items[i].key.Length + items[i].text.Length + 4 > width) break;
 
-            offset += DrawItem(i, left + offset, height, isFocused && i == index);
-            if (left + offset >= width) break;
-            Ansi.Push(); //fixes tearing
+            offset += DrawItem(i, left + offset, y, isFocused && i == index);
         }
-
-        Ansi.SetCursorPosition(offset + 1, height);
-        Ansi.SetBgColor(Glyphs.TOOLBAR_COLOR);
 
         int gap = width - offset;
         if (gap > 0) {
+            Ansi.SetCursorPosition(left + offset, y);
+            Ansi.SetBgColor(Glyphs.TOOLBAR_COLOR);
             Ansi.Write(new String(' ', gap));
         }
 
@@ -53,14 +54,14 @@ public sealed class Toolbar(Frame parentFrame) : Element(parentFrame) {
         if (items[i].disabled) {
             Ansi.SetFgColor(Glyphs.INPUT_COLOR);
         }
-        if (items[i].color == default) {
-            Ansi.SetFgColor(this.isFocused && i == index ? Glyphs.DARKGRAY_COLOR : Glyphs.LIGHT_COLOR);
+        else if (items[i].color == default) {
+            Ansi.SetFgColor(isFocused ? Glyphs.DARKGRAY_COLOR : Glyphs.LIGHT_COLOR);
         }
         else {
             Ansi.SetFgColor(items[i].color);
         }
 
-        Ansi.SetBgColor(this.isFocused && i == index ? Glyphs.FOCUS_COLOR : Glyphs.TOOLBAR_COLOR);
+        Ansi.SetBgColor(isFocused ? Glyphs.FOCUS_COLOR : Glyphs.TOOLBAR_COLOR);
 
         Ansi.Write(' ');
         Ansi.SetUnderline(true);
@@ -75,22 +76,23 @@ public sealed class Toolbar(Frame parentFrame) : Element(parentFrame) {
     public override void HandleKey(ConsoleKeyInfo key) {
         if (items is null || items.Length == 0) return;
 
+        int lastIndex = index;
         switch (key.Key) {
         case ConsoleKey.LeftArrow:
             index = Math.Max(0, index - 1);
-            Draw(true);
             break;
 
         case ConsoleKey.RightArrow:
             index = Math.Min(items.Length - 1, index + 1);
-            Draw(true);
             break;
 
         case ConsoleKey.Enter:
         case ConsoleKey.Spacebar:
             if (items[index].disabled) break;
-            items[index].action();
+            items[index].action?.Invoke();
             break;
         }
+
+        if (index != lastIndex) Draw(true);
     }
 }

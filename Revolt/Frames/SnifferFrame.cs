@@ -41,12 +41,10 @@ public class SnifferFrame : Tui.Frame {
     private ICaptureDevice captureDevice;
 
     private Sniffer sniffer;
+
+    private static bool pcapInitialized;
     
     private long lastUpdate = 0;
-
-    static SnifferFrame() {
-        PCap.Init();
-    }
 
     public SnifferFrame() {
         tabs = new Tui.Tabs(this) {
@@ -286,7 +284,7 @@ public class SnifferFrame : Tui.Frame {
 
         if (flag) {
             focusedElement = elements[1];
-            elements[1].Focus();
+            elements[1].Focus(false);
         }
 
         if (tabs.index < 4) {
@@ -760,6 +758,7 @@ public class SnifferFrame : Tui.Frame {
     }
 
     private void DrawIssueItem(int index, int x, int y, int width) {
+        if (width < 3) return;
         if (issuesList.items.Count == 0) return;
         if (index < 0) return;
         if (index >= issuesList.items.Count) return;
@@ -819,7 +818,9 @@ public class SnifferFrame : Tui.Frame {
 
         Ansi.Write(' ');
         Ansi.SetFgColor(fgColor);
-        Ansi.Write(issue.message.Length > messageWidth ? issue.message[..messageWidth] + Glyphs.ELLIPSIS : issue.message.PadRight(messageWidth));
+        if (messageWidth > 0) {
+            Ansi.Write(issue.message.Length > messageWidth ? issue.message[..(messageWidth - 1)] + Glyphs.ELLIPSIS : issue.message.PadRight(messageWidth));
+        }
     }
 
     private void DrawOverviewItem(int index, int x, int y, int width) {
@@ -853,6 +854,11 @@ public class SnifferFrame : Tui.Frame {
         else {
             Ansi.SetFgColor(Glyphs.LIGHT_COLOR);
             Ansi.SetBgColor(Glyphs.PANE_COLOR);
+        }
+
+        if (width < 60) {
+            WriteLabel(name.TrimStart(), 1, adjustedY, width);
+            return;
         }
 
         Ansi.Write(String.IsNullOrEmpty(name) ? new String(' ', 20) : name);
@@ -968,7 +974,6 @@ public class SnifferFrame : Tui.Frame {
 
         default:
             Ansi.Write(new String(' ', 40));
-            Ansi.Push();
             break;
         }
 
@@ -1138,6 +1143,14 @@ public class SnifferFrame : Tui.Frame {
             return;
         }
 
+        pcapInitialized = pcapInitialized || PCap.Init();
+        if (!pcapInitialized) {
+            new Tui.MessageDialog {
+                text = "Could not replace or load the embedded packet capture DLLs in the working directory."
+            }.Show();
+            return;
+        }
+
         StartDialog dialog = new StartDialog();
         dialog.okButton.action = () => {
             captureDevice = dialog.devices[dialog.rangeSelectBox.index];
@@ -1272,10 +1285,6 @@ file sealed class StartDialog : Tui.DialogBox {
 
         for (int i = 0; i < elements?.Count; i++) {
             elements[i].Draw(false);
-        }
-
-        if (focusedElement == rangeSelectBox) {
-            rangeSelectBox.Focus();
         }
 
         Ansi.Push();

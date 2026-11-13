@@ -18,7 +18,7 @@ public sealed partial class Sniffer : IDisposable {
 
     private readonly Tui.ListBox<SniffIssuesItem> issuesList;
 
-    public ConcurrentDictionary<FourTuple, ConcurrentQueue<Segment>> streams = new ConcurrentDictionary<FourTuple, ConcurrentQueue<Segment>>();
+    public ConcurrentDictionary<Quadruple, ConcurrentQueue<Segment>> streams = new ConcurrentDictionary<Quadruple, ConcurrentQueue<Segment>>();
 
     private ConcurrentDictionary<IP, Mac> macTable = new ConcurrentDictionary<IP, Mac>();
     private ICaptureDevice device;
@@ -267,15 +267,15 @@ public sealed partial class Sniffer : IDisposable {
             );
         }
 
-        FourTuple fourTuple = new FourTuple(sourceIP, destinationIP, sourcePort, destinationPort);
-        Segment   segment   = new Segment(timestamp, fourTuple, sequenceNo, ackNo, flags, window, size);
+        Quadruple quadruple = new Quadruple(sourceIP, destinationIP, sourcePort, destinationPort);
+        Segment   segment   = new Segment(timestamp, quadruple, sequenceNo, ackNo, flags, window, size);
 
-        ConcurrentQueue<Segment> stream = streams.GetOrAdd(fourTuple, _ => new ConcurrentQueue<Segment>());
+        ConcurrentQueue<Segment> stream = streams.GetOrAdd(quadruple, _ => new ConcurrentQueue<Segment>());
         stream.Enqueue(segment);
 
         IP target = new IP([192, 168, 169, 4]);
 
-        if (true || (sourceIP == target || destinationIP == target) && (fourTuple.sourcePort == 4443 || fourTuple.destinationPort == 4443)) {
+        if (true || (sourceIP == target || destinationIP == target) && (quadruple.sourcePort == 4443 || quadruple.destinationPort == 4443)) {
             SegmentAnalysis(in segment, stream);
         }
 

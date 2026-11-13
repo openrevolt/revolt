@@ -44,15 +44,14 @@ public class DialogBox : Frame {
     public override void Show(bool draw = true) {
         Renderer.ActiveDialog = this;
 
-        if (defaultElement is not null) {
+        if (focusedElement is null && defaultElement is not null) {
             focusedElement = defaultElement;
+            focusedElement.Focus(false);
         }
 
         if (draw) {
             Draw();
         }
-
-        defaultElement?.Focus(true);
     }
 
     public virtual void Close() {

@@ -2,31 +2,31 @@
 
 public sealed partial class Sniffer {
 
-    public readonly struct FourTuple(IP sourceIP, IP destinationIP, ushort sourcePort, ushort destinationPort) {
+    public readonly struct Quadruple(IP sourceIP, IP destinationIP, ushort sourcePort, ushort destinationPort) {
         public readonly IP     sourceIP        = sourceIP;
         public readonly IP     destinationIP   = destinationIP;
         public readonly ushort sourcePort      = sourcePort;
         public readonly ushort destinationPort = destinationPort;
 
-        public static bool operator ==(FourTuple left, FourTuple right) =>
+        public static bool operator ==(Quadruple left, Quadruple right) =>
              left.sourcePort == right.sourcePort &&
              left.destinationPort == right.destinationPort &&
              left.sourceIP == right.sourceIP &&
              left.destinationIP == right.destinationIP;
 
-        public static bool operator !=(FourTuple left, FourTuple right) =>
+        public static bool operator !=(Quadruple left, Quadruple right) =>
             left.sourcePort != right.sourcePort ||
             left.destinationPort != right.destinationPort ||
             left.sourceIP != right.sourceIP ||
             left.destinationIP != right.destinationIP;
 
         public override bool Equals(object obj) =>
-            obj is FourTuple other && BidirectionallyEquals(this, other);
+            obj is Quadruple other && BidirectionallyEquals(this, other);
 
-        public bool Equals(FourTuple fourtuple) =>
-            BidirectionallyEquals(this, fourtuple);
+        public bool Equals(Quadruple quadruple) =>
+            BidirectionallyEquals(this, quadruple);
 
-        public static bool BidirectionallyEquals(FourTuple left, FourTuple right) =>
+        public static bool BidirectionallyEquals(Quadruple left, Quadruple right) =>
             left == right ||
             left.sourcePort == right.destinationPort &&
             left.destinationPort == right.sourcePort &&

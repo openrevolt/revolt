@@ -5,7 +5,10 @@ public sealed class Button(Frame parentFrame, string text) : Element(parentFrame
     public Action action;
 
     public override void Draw(bool push) {
-        (int left, int top, _, _) = GetBounding();
+        (int left, int top, int width, int height) = GetBounding();
+        if (left < 1 || top < 1 || width <= 0 || height <= 0) return;
+
+        int length = Math.Min(width, text.Length);
 
         Ansi.Color foreColor = isFocused ? Glyphs.DARKGRAY_COLOR : Glyphs.LIGHT_COLOR;
         Ansi.Color backColor = isFocused ? Glyphs.FOCUS_COLOR : Glyphs.CONTROL_COLOR;
@@ -14,13 +17,14 @@ public sealed class Button(Frame parentFrame, string text) : Element(parentFrame
         Ansi.SetBgColor(backColor);
         Ansi.SetCursorPosition(left, top);
 
-        Ansi.Write(text);
+        Ansi.Write(text[..length]);
 
-        Ansi.SetFgColor(backColor);
-        Ansi.SetBgColor(Glyphs.DIALOG_COLOR);
-        Ansi.SetCursorPosition(left, top + 1);
-
-        Ansi.Write(new String(Glyphs.UPPER_1_8TH_BLOCK, text.Length));
+        if (height > 1) {
+            Ansi.SetFgColor(backColor);
+            Ansi.SetBgColor(Glyphs.DIALOG_COLOR);
+            Ansi.SetCursorPosition(left, top + 1);
+            Ansi.Write(new string(Glyphs.UPPER_1_8TH_BLOCK, length));
+        }
 
         if (push) {
             Ansi.Push();

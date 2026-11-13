@@ -7,7 +7,7 @@ public static class Renderer {
     public static Tui.Frame ActiveFrame { get; set; }
     public static Tui.DialogBox ActiveDialog { get; set; }
 
-    private static bool isRunning;
+    private static volatile bool isRunning;
 
     static Renderer() {
         LastWidth = 80;
@@ -16,9 +16,14 @@ public static class Renderer {
     }
 
     public static void Initialize() {
+        if (Console.IsInputRedirected || Console.IsOutputRedirected) return;
+
         Console.OutputEncoding = System.Text.Encoding.UTF8;
 
         isRunning = true;
+
+        Resize();
+        Redraw(true);
 
         new Thread(ResizeLoop) {
             IsBackground = true
@@ -36,7 +41,8 @@ public static class Renderer {
                 key = Console.ReadKey(true);
             }
             catch (InvalidOperationException) {
-                continue;
+                isRunning = false;
+                break;
             }
 
             switch (key.Key) {
@@ -69,22 +75,19 @@ public static class Renderer {
     public static void ResizeLoop() {
         while (isRunning) {
             Thread.Sleep(400);
-
-            int width = Console.WindowWidth;
-            int height = Console.WindowHeight;
-
-            int newWidth = Math.Min(width, MAX_WIDTH);
-            int newHeight = Math.Min(height, MAX_HEIGHT);
-
-            if (LastWidth == newWidth && LastHeight == newHeight) continue;
-
-            if (newWidth <= 1 || newHeight <= 1) continue;
-
-            LastWidth = Math.Min(width, MAX_WIDTH);
-            LastHeight = Math.Min(height, MAX_HEIGHT);
-
-            Redraw();
+            if (isRunning && Resize()) Redraw();
         }
+    }
+
+    private static bool Resize() {
+        int width = Math.Min(Console.WindowWidth, MAX_WIDTH);
+        int height = Math.Min(Console.WindowHeight, MAX_HEIGHT);
+
+        if (width <= 1 || height <= 1 || width == LastWidth && height == LastHeight) return false;
+
+        LastWidth = width;
+        LastHeight = height;
+        return true;
     }
 
     public static void Redraw(bool clean = false) {
@@ -114,6 +117,7 @@ public static class Renderer {
         }
         
         Ansi.ResetAll();
+        Ansi.ShowCursor();
         Ansi.Push();
 
         Console.WriteLine();

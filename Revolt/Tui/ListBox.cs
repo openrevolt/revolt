@@ -12,18 +12,21 @@ public sealed class ListBox<T>(Frame parentFrame) : Element(parentFrame) {
 
     public override void Draw(bool push) {
         (int left, int top, int width, int height) = GetBounding();
+        if (width <= 0 || height <= 0 || itemHeight <= 0) return;
         int visibleItems = height / itemHeight;
+        int count = items.Count;
+        CalculateScrollOffset(visibleItems, count);
 
-        CalculateScrollOffset(height);
-
-        for (int i = scrollOffset; i < Math.Min(scrollOffset + visibleItems, items.Count); i++) {
+        int drawnItems = Math.Min(visibleItems, count - scrollOffset);
+        for (int i = scrollOffset; i < scrollOffset + drawnItems; i++) {
             drawItemHandler(i, left, top, width);
         }
 
-        if (items.Count * itemHeight < height) {
+        int drawnHeight = drawnItems * itemHeight;
+        if (drawnHeight < height) {
             string blank = new String(' ', width);
             Ansi.SetBgColor(this.backgroundColor);
-            for (int i = items.Count * itemHeight; i < height; i++) {
+            for (int i = drawnHeight; i < height; i++) {
                 Ansi.SetCursorPosition(left, top + i);
                 Ansi.Write(blank);
             }
@@ -34,11 +37,10 @@ public sealed class ListBox<T>(Frame parentFrame) : Element(parentFrame) {
         }
     }
 
-    private void CalculateScrollOffset(int height) {
-        int visibleItems = height / itemHeight;
+    private void CalculateScrollOffset(int visibleItems, int count) {
         int calculatedIndex = Math.Max(index, 0);
 
-        if (items.Count <= visibleItems) {
+        if (count <= visibleItems) {
             scrollOffset = 0;
         }
         else if (calculatedIndex < scrollOffset) {
@@ -48,14 +50,17 @@ public sealed class ListBox<T>(Frame parentFrame) : Element(parentFrame) {
             scrollOffset = calculatedIndex - visibleItems + 1;
         }
 
-        int maxScrollOffset = Math.Max(0, items.Count - visibleItems);
-        scrollOffset = Math.Min(scrollOffset, maxScrollOffset);
+        int maxScrollOffset = Math.Max(0, count - visibleItems);
+        scrollOffset = Math.Clamp(scrollOffset, 0, maxScrollOffset);
     }
 
     public override void HandleKey(ConsoleKeyInfo key) {
-        if (items is null || items.Count == 0) return;
+        int count = items?.Count ?? 0;
+        if (count == 0) return;
 
         (int left, int top, int width, int height) = GetBounding();
+        if (width <= 0 || height < itemHeight || itemHeight <= 0) return;
+        int visibleItems = height / itemHeight;
         int lastIndex = index;
         int lastScrollOffset = scrollOffset;
 
@@ -65,36 +70,24 @@ public sealed class ListBox<T>(Frame parentFrame) : Element(parentFrame) {
             break;
 
         case ConsoleKey.DownArrow:
-            index = Math.Min(items.Count - 1, index + 1);
+            index = Math.Min(count - 1, index + 1);
             break;
 
         case ConsoleKey.PageUp:
-            index = Math.Clamp(index - (height / itemHeight) + 1, 0, items.Count - 1);
-            Draw(true);
-            return;
+            index = Math.Clamp(index - Math.Max(1, visibleItems - 1), 0, count - 1);
+            break;
 
         case ConsoleKey.PageDown:
-            index = Math.Clamp(index + (height / itemHeight) - 1, 0, items.Count - 1);
-            Draw(true);
-            return;
+            index = Math.Clamp(index + Math.Max(1, visibleItems - 1), 0, count - 1);
+            break;
 
         case ConsoleKey.Home:
-            if (items.Count > 0) {
-                index = 0;
-            }
-            if (index != lastIndex) {
-                Draw(true);
-            }
-            return;
+            index = 0;
+            break;
 
         case ConsoleKey.End:
-            if (items.Count > 0) {
-                index = items.Count - 1;
-            }
-            if (index != lastIndex) {
-                Draw(true);
-            }
-            return;
+            index = count - 1;
+            break;
         
         default:
             return;
@@ -104,29 +97,18 @@ public sealed class ListBox<T>(Frame parentFrame) : Element(parentFrame) {
             return;
         }
 
-        CalculateScrollOffset(height);
+        CalculateScrollOffset(visibleItems, count);
 
-        if (scrollOffset == lastScrollOffset) {
-            drawItemHandler(lastIndex, left, top, width);
-            drawItemHandler(index, left, top, width);
-            Ansi.Push();
+        if (scrollOffset != lastScrollOffset) {
+            Draw(true);
+            return;
         }
-        else if (scrollOffset != lastScrollOffset) {
-            int delta = scrollOffset - lastScrollOffset;
 
-            Ansi.SetScrollRegion(top, top + height - 1);
-
-            if (delta < 0) {
-                Ansi.ScrollDown(itemHeight);
-            }
-            else if (delta > 0) {
-                Ansi.ScrollUp(itemHeight);
-            }
-
+        if (lastIndex >= scrollOffset && lastIndex < scrollOffset + visibleItems && lastIndex < count) {
             drawItemHandler(lastIndex, left, top, width);
-            drawItemHandler(index, left, top, width);
-            Ansi.Push();
         }
+        drawItemHandler(index, left, top, width);
+        Ansi.Push();
     }
 
     public void Add(T item) {
@@ -138,7 +120,7 @@ public sealed class ListBox<T>(Frame parentFrame) : Element(parentFrame) {
         if (removedIndex < 0) return;
         
         items.RemoveAt(removedIndex);
-        index = Math.Clamp(index, 0, items.Count - 1);
+        index = items.Count == 0 ? -1 : Math.Min(index, items.Count - 1);
     }
 
     public T RemoveSelected() {
@@ -163,24 +145,9 @@ public sealed class ListBox<T>(Frame parentFrame) : Element(parentFrame) {
     }
 
     public override void Focus(bool draw = true) {
-        base.Focus(draw);
-
         if (index == -1 && items.Count > 0) {
             index = 0;
         }
-
-        if (index > -1 && draw) {
-            (int left, int top, int width, _) = GetBounding();
-            drawItemHandler(index, left, top, width);
-        }
-    }
-
-    public override void Blur(bool draw = true) {
-        base.Blur(draw);
-
-        if (index > -1 && draw) {
-            (int left, int top, int width, _) = GetBounding();
-            drawItemHandler(index, left, top, width);
-        }
+        base.Focus(draw);
     }
 }

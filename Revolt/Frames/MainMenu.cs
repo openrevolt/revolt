@@ -30,9 +30,10 @@ public sealed class MainMenu : Tui.Frame {
         Ansi.SetFgColor(Glyphs.LIGHT_COLOR);
         Ansi.SetBgColor(Glyphs.DARK_COLOR);
 
-        Ansi.SetCursorPosition(0, 0);
-
-        WriteBanner();
+        if (width >= 30 && height >= 7) {
+            Ansi.SetCursorPosition(1, 1);
+            WriteBanner();
+        }
 
         for (int i = 0; i < menu.Length; i++) {
             DrawItem(i, width, height);
@@ -51,14 +52,15 @@ public sealed class MainMenu : Tui.Frame {
 
         Version ver = Assembly.GetExecutingAssembly().GetName()?.Version;
         string version = $"{ver?.Major ?? 0}.{ver?.Minor ?? 0}.{ver?.Build ?? 0}.{ver?.Revision ?? 0}";
-        Ansi.WriteLine($"{version,30}");
+        Ansi.Write($"{version,30}");
     }
 
     public void DrawItem(int i, int width, int height) {
         int y = i + 9;
         if (y > height) return;
 
-        int length = Math.Min(width / 2, 28);
+        int length = Math.Min(Math.Min(width / 2, width - 2), 28);
+        if (length < 2) return;
 
         if (String.IsNullOrEmpty(menu[i])) {
             Ansi.SetFgColor(Glyphs.DIMGRAY_COLOR);

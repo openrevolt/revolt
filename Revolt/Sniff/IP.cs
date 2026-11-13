@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 namespace Revolt.Sniff;
 
 public sealed partial class Sniffer {
+
     [StructLayout(LayoutKind.Explicit)]
     public readonly struct IP {
         [FieldOffset(0)]  public readonly uint    ipv4;
@@ -13,9 +14,37 @@ public sealed partial class Sniffer {
 #if BIGENDIAN
         [FieldOffset(0)] private readonly ulong upper;
         [FieldOffset(8)] private readonly ulong lower;
+
+        [FieldOffset(0)] private readonly byte octet0;
+        [FieldOffset(1)] private readonly byte octet1;
+        [FieldOffset(2)] private readonly byte octet2;
+        [FieldOffset(3)] private readonly byte octet3;
+
+        [FieldOffset(0)]  private readonly ushort group0;
+        [FieldOffset(2)]  private readonly ushort group1;
+        [FieldOffset(4)]  private readonly ushort group2;
+        [FieldOffset(6)]  private readonly ushort group3;
+        [FieldOffset(8)]  private readonly ushort group4;
+        [FieldOffset(10)] private readonly ushort group5;
+        [FieldOffset(12)] private readonly ushort group6;
+        [FieldOffset(14)] private readonly ushort group7;
 #else
         [FieldOffset(0)] private readonly ulong lower;
         [FieldOffset(8)] private readonly ulong upper;
+
+        [FieldOffset(3)] private readonly byte octet0;
+        [FieldOffset(2)] private readonly byte octet1;
+        [FieldOffset(1)] private readonly byte octet2;
+        [FieldOffset(0)] private readonly byte octet3;
+
+        [FieldOffset(14)] private readonly ushort group0;
+        [FieldOffset(12)] private readonly ushort group1;
+        [FieldOffset(10)] private readonly ushort group2;
+        [FieldOffset(8)]  private readonly ushort group3;
+        [FieldOffset(6)]  private readonly ushort group4;
+        [FieldOffset(4)]  private readonly ushort group5;
+        [FieldOffset(2)]  private readonly ushort group6;
+        [FieldOffset(0)]  private readonly ushort group7;
 #endif
 
         public IP(ReadOnlySpan<byte> bytes) {
@@ -60,32 +89,28 @@ public sealed partial class Sniffer {
             Span<char> buffer = stackalloc char[15];
             int pos = 0;
 
-            (ipv4 >> 24 & 0xFF).TryFormat(buffer[pos..], out int written);
+            octet0.TryFormat(buffer[pos..], out int written);
             pos += written;
             buffer[pos++] = '.';
 
-            (ipv4 >> 16 & 0xFF).TryFormat(buffer[pos..], out written);
+            octet1.TryFormat(buffer[pos..], out written);
             pos += written;
             buffer[pos++] = '.';
 
-            (ipv4 >> 8 & 0xFF).TryFormat(buffer[pos..], out written);
+            octet2.TryFormat(buffer[pos..], out written);
             pos += written;
             buffer[pos++] = '.';
 
-            (ipv4 & 0xFF).TryFormat(buffer[pos..], out written);
+            octet3.TryFormat(buffer[pos..], out written);
             pos += written;
 
             return new string(buffer[..pos]);
         }
 
         private string IPv6ToString() {
-            Span<ushort> segments = stackalloc ushort[8];
-            ulong high = upper, low = lower;
-
-            for (int i = 0; i < 4; i++) {
-                segments[i] = (ushort)(high >> (48 - i * 16));
-                segments[i + 4] = (ushort)(low >> (48 - i * 16));
-            }
+            ReadOnlySpan<ushort> segments = stackalloc ushort[8] {
+                group0, group1, group2, group3, group4, group5, group6, group7
+            };
 
             int bestStart = -1, bestLength = 0, currentStart = -1, currentLength = 0;
 
@@ -117,15 +142,14 @@ public sealed partial class Sniffer {
             int index = 0;
 
             for (int i = 0; i < 8; i++) {
-                if (i == bestStart) {
+                if (i == bestStart && bestLength >= 2) {
                     buffer[index++] = ':';
-                    if (bestStart == 0) buffer[index++] = ':';
+                    buffer[index++] = ':';
                     i += bestLength - 1;
-                    if (i == 7) buffer[index++] = ':';
                     continue;
                 }
 
-                if (index > 0) buffer[index++] = ':';
+                if (index > 0 && buffer[index - 1] != ':') buffer[index++] = ':';
                 segments[i].TryFormat(buffer[index..], out int written, format: "x");
                 index += written;
             }

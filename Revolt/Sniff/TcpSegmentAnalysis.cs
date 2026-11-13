@@ -17,17 +17,17 @@ public sealed partial class Sniffer {
     private const ushort ACC_MASK    = 0b00000001_00000000;
     private const ushort SYNACK_MASK = 0b00000000_00010010;
 
-    private readonly ConcurrentDictionary<FourTuple, (ConcurrentDictionary<uint, byte>, ConcurrentDictionary<uint, byte>)> sequenceTrackers
-        = new ConcurrentDictionary<FourTuple, (ConcurrentDictionary<uint, byte>, ConcurrentDictionary<uint, byte>)>();
+    private readonly ConcurrentDictionary<Quadruple, (ConcurrentDictionary<uint, byte>, ConcurrentDictionary<uint, byte>)> sequenceTrackers
+        = new ConcurrentDictionary<Quadruple, (ConcurrentDictionary<uint, byte>, ConcurrentDictionary<uint, byte>)>();
 
-    private readonly ConcurrentQueue<FourTuple> zeroWindowEvent = new ConcurrentQueue<FourTuple>();
+    private readonly ConcurrentQueue<Quadruple> zeroWindowEvent = new ConcurrentQueue<Quadruple>();
 
     public long packetLoss = 0;
     public long outOfOrder = 0;
     public long packetRetransmit = 0, bytesRetransmit = 0;
 
     public void SegmentAnalysis(in Segment segment, ConcurrentQueue<Segment> stream) {
-        IPPair pair = new IPPair(segment.fourTuple.sourceIP, segment.fourTuple.destinationIP);
+        IPPair pair = new IPPair(segment.quadruple.sourceIP, segment.quadruple.destinationIP);
         
         long rtt           = stream.Count == 3 ? Analyze3WH(in pair, stream) : -1;
         long segmentSize   = segment.payloadSize;
@@ -89,10 +89,10 @@ public sealed partial class Sniffer {
     }
 
     private void AnalyzeSequenceNo(in Segment segment, ConcurrentQueue<Segment> stream, StreamCount count) {
-        (ConcurrentDictionary<uint, byte>, ConcurrentDictionary<uint, byte>) sequenceTracker = sequenceTrackers.GetOrAdd(segment.fourTuple, _ => (new ConcurrentDictionary<uint, byte>(), new ConcurrentDictionary<uint, byte>()));
+        (ConcurrentDictionary<uint, byte>, ConcurrentDictionary<uint, byte>) sequenceTracker = sequenceTrackers.GetOrAdd(segment.quadruple, _ => (new ConcurrentDictionary<uint, byte>(), new ConcurrentDictionary<uint, byte>()));
 
-        int sourceHash = unchecked(segment.fourTuple.sourceIP.GetHashCode() + segment.fourTuple.sourcePort);
-        int destinationHash = unchecked(segment.fourTuple.destinationIP.GetHashCode() + segment.fourTuple.destinationPort);
+        int sourceHash = unchecked(segment.quadruple.sourceIP.GetHashCode() + segment.quadruple.sourcePort);
+        int destinationHash = unchecked(segment.quadruple.destinationIP.GetHashCode() + segment.quadruple.destinationPort);
 
         ConcurrentDictionary<uint, byte> tracker = sourceHash < destinationHash ? sequenceTracker.Item1 : sequenceTracker.Item2;
 
@@ -138,17 +138,17 @@ public sealed partial class Sniffer {
     private void CheckWindowSize(in Segment segment, StreamCount count) {
         if ((segment.flags & RST_MASK) == RST_MASK) return;
         if (segment.window > 0) return;
-        if (zeroWindowEvent.Contains(segment.fourTuple)) return;
+        if (zeroWindowEvent.Contains(segment.quadruple)) return;
 
         while (zeroWindowEvent.Count > 512 && zeroWindowEvent.TryDequeue(out _)) { }
 
-        zeroWindowEvent.Enqueue(segment.fourTuple);
+        zeroWindowEvent.Enqueue(segment.quadruple);
 
-        if (segment.fourTuple.sourceIP.isIPv6) {
-            issuesList.Add(new SniffIssuesItem(1, $"Zero window size: [{segment.fourTuple.sourceIP}]:{segment.fourTuple.sourcePort} -> [{segment.fourTuple.destinationIP}]:{segment.fourTuple.destinationPort}"));
+        if (segment.quadruple.sourceIP.isIPv6) {
+            issuesList.Add(new SniffIssuesItem(1, $"Zero window size: [{segment.quadruple.sourceIP}]:{segment.quadruple.sourcePort} -> [{segment.quadruple.destinationIP}]:{segment.quadruple.destinationPort}"));
         }
         else {
-            issuesList.Add(new SniffIssuesItem(1, $"Zero window size: {segment.fourTuple.sourceIP}:{segment.fourTuple.sourcePort} -> {segment.fourTuple.destinationIP}:{segment.fourTuple.destinationPort}"));
+            issuesList.Add(new SniffIssuesItem(1, $"Zero window size: {segment.quadruple.sourceIP}:{segment.quadruple.sourcePort} -> {segment.quadruple.destinationIP}:{segment.quadruple.destinationPort}"));
         }
     }
 
@@ -157,11 +157,11 @@ public sealed partial class Sniffer {
 
         bool isSyn = (segment.flags & SYN_MASK) == SYN_MASK;
         if (isSyn) {
-            if (segment.fourTuple.sourceIP.isIPv6) {
-                issuesList.Add(new SniffIssuesItem(2, $"Unexpected payload in SYN packet: [{segment.fourTuple.sourceIP}]:{segment.fourTuple.sourcePort} -> [{segment.fourTuple.destinationIP}]:{segment.fourTuple.destinationPort}"));
+            if (segment.quadruple.sourceIP.isIPv6) {
+                issuesList.Add(new SniffIssuesItem(2, $"Unexpected payload in SYN packet: [{segment.quadruple.sourceIP}]:{segment.quadruple.sourcePort} -> [{segment.quadruple.destinationIP}]:{segment.quadruple.destinationPort}"));
             }
             else {
-                issuesList.Add(new SniffIssuesItem(2, $"Unexpected payload in SYN packet: {segment.fourTuple.sourceIP}:{segment.fourTuple.sourcePort} -> {segment.fourTuple.destinationIP}:{segment.fourTuple.destinationPort}"));
+                issuesList.Add(new SniffIssuesItem(2, $"Unexpected payload in SYN packet: {segment.quadruple.sourceIP}:{segment.quadruple.sourcePort} -> {segment.quadruple.destinationIP}:{segment.quadruple.destinationPort}"));
             }
         }
     }

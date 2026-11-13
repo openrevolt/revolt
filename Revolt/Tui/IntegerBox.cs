@@ -30,24 +30,21 @@ public sealed class IntegerBox(Frame parentFrame) : Element(parentFrame) {
 
     public override void Draw(bool push) {
         (int left, int top, int width, _) = GetBounding();
-        int usableWidth = Math.Max(width, 0);
+        if (width <= 0 || top > Renderer.LastHeight) return;
 
-        Ansi.SetFgColor(Glyphs.LIGHT_COLOR);
-        Ansi.SetBgColor(Glyphs.INPUT_COLOR);
-        Ansi.SetCursorPosition(left, top);
-        Ansi.Write(new String(' ', usableWidth));
+        if (top < Renderer.LastHeight) {
+            Ansi.SetFgColor(isFocused ? Glyphs.FOCUS_COLOR : Glyphs.INPUT_COLOR);
+            Ansi.SetBgColor(backColor);
+            Ansi.SetCursorPosition(left, top + 1);
+            Ansi.Write(new string(Glyphs.UPPER_1_8TH_BLOCK, width));
+        }
 
-        Ansi.SetFgColor(isFocused ? Glyphs.FOCUS_COLOR : Glyphs.INPUT_COLOR);
-        Ansi.SetBgColor(backColor);
-        Ansi.SetCursorPosition(left, top + 1);
-
-        Ansi.Write(new String(Glyphs.UPPER_1_8TH_BLOCK, usableWidth));
-
-        DrawValue();
+        DrawValue(push);
     }
 
-    private void DrawValue(int left = -1, int top = -1, int width = -1) {
-        if (width == -1) (left, top, width, _) = GetBounding();
+    private void DrawValue(bool push = true) {
+        (int left, int top, int width, _) = GetBounding();
+        if (width <= 0 || top > Renderer.LastHeight) return;
 
         int usableWidth = Math.Max(width - 1, 0);
 
@@ -57,24 +54,23 @@ public sealed class IntegerBox(Frame parentFrame) : Element(parentFrame) {
 
         if (!String.IsNullOrEmpty(placeholder) && _value.Length == 0) {
             Ansi.SetFgColor(Glyphs.DIMGRAY_COLOR);
-            Ansi.Write(placeholder);
-            Ansi.Write(new String(' ', usableWidth - placeholder.Length));
-            Ansi.SetCursorPosition(left + index, top);
-            Ansi.Push();
-            return;
+            int length = Math.Min(placeholder.Length, usableWidth);
+            Ansi.Write(placeholder[..length]);
+            Ansi.Write(new string(' ', width - length));
+            Ansi.SetCursorPosition(left, top);
         }
-
-        if (_value.Length <= usableWidth) {
+        else if (_value.Length <= usableWidth) {
+            offset = 0;
             Ansi.Write(_value);
-            Ansi.Write(new String(' ', usableWidth - _value.Length));
+            Ansi.Write(new string(' ', width - _value.Length));
             Ansi.SetCursorPosition(left + index, top);
         }
         else {
             if (index < offset) {
-                offset = Math.Max(0, index - (index % scrollInterval));
+                offset = Math.Max(0, index - Math.Min(scrollInterval, usableWidth));
             }
             else if (index >= offset + usableWidth) {
-                offset = Math.Min(_value.Length - usableWidth, index - usableWidth + scrollInterval);
+                offset = index - Math.Max(0, usableWidth - scrollInterval);
             }
 
             if (_value.Length - offset < usableWidth) {
@@ -90,7 +86,7 @@ public sealed class IntegerBox(Frame parentFrame) : Element(parentFrame) {
             Ansi.SetCursorPosition(left + (index - offset), top);
         }
 
-        Ansi.Push();
+        if (push) Ansi.Push();
     }
 
     public override void HandleKey(ConsoleKeyInfo key) {
@@ -209,8 +205,7 @@ public sealed class IntegerBox(Frame parentFrame) : Element(parentFrame) {
             break;
 
         default:
-            byte asci = (byte)key.KeyChar;
-            if (asci > 47 && asci < 58) {
+            if (key.KeyChar is >= '0' and <= '9') {
                 _value = _value[..index] + key.KeyChar + _value[index..];
                 index++;
             }
@@ -231,24 +226,25 @@ public sealed class IntegerBox(Frame parentFrame) : Element(parentFrame) {
     }
 
     public override void Focus(bool draw = true) {
-        base.Focus(draw);
+        base.Focus(false);
+        if (!draw) return;
         Ansi.ShowCursor();
-        Ansi.Push();
+        Draw(true);
     }
 
     public override void Blur(bool draw = true) {
-        base.Blur(draw);
+        base.Blur(false);
 
         if (int.TryParse(_value, out int number)) {
             _value = Math.Clamp(number, min, max).ToString();
         }
         else {
             _value = min.ToString();
-            index = _value.Length;
         }
-        this.DrawValue();
+        index = Math.Min(index, _value.Length);
 
+        if (!draw) return;
         Ansi.HideCursor();
-        Ansi.Push();
+        Draw(true);
     }
 }
