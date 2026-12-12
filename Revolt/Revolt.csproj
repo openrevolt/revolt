@@ -25,7 +25,7 @@
 
     <verYear>$([System.DateTime]::UtcNow.ToString(yyyy))</verYear>
     <verDoty>$([System.DateTime]::UtcNow.DayOfYear)</verDoty>
-    <VersionPrefix>0.2.$(verYear).$(verDoty)</VersionPrefix>
+    <VersionPrefix>1.0.$(verYear).$(verDoty)</VersionPrefix>
     <AssemblyVersion>$(VersionPrefix)</AssemblyVersion>
     <Version>$(VersionPrefix)</Version>
 
