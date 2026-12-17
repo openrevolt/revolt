@@ -1,0 +1,8 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+  </Configurations>
+
+  <Project Path="Revolt/Revolt.csproj" />
+  <Project Path="Revolt-MacLookupGenerator\Revolt-MacLookupGenerator.csproj" />
+</Solution>
